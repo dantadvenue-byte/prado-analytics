@@ -6,7 +6,7 @@
  *  - API do Supabase: NUNCA cachear (dados sempre frescos quando online)
  */
 
-const CACHE_NAME = 'prado-v4';
+const CACHE_NAME = 'prado-v5';
 const PRECACHE_URLS = [
   './',
   './index.html',

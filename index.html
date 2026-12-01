@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.01.01';
+        window.APP_VERSION = '2026.12.01.02';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -2167,6 +2167,8 @@
             <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:12px;">
                 <button class="sub-btn active" data-op-sub="op-checklists-tab" onclick="mudarSubOp(this)"><span style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,rgba(59,130,246,0.30),rgba(59,130,246,0.10));border:1px solid rgba(59,130,246,0.30);color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;margin-right:6px;vertical-align:-6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>Checklists</button>
                 <button class="sub-btn" data-op-sub="op-lojas-tab" onclick="mudarSubOp(this)"><span style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,rgba(59,130,246,0.30),rgba(59,130,246,0.10));border:1px solid rgba(59,130,246,0.30);color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;margin-right:6px;vertical-align:-6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1-5h16l1 5"/><path d="M5 9v11h14V9"/><path d="M9 22V12h6v10"/></svg></span>Lojas</button>
+                <button class="sub-btn" data-op-sub="op-estoque" onclick="mudarSubOp(this)">📦 Estoque</button>
+                <button class="sub-btn" data-op-sub="op-vendas" onclick="mudarSubOp(this)">💰 Vendas</button>
                 <button class="sub-btn" data-op-sub="op-laboratorio-tab" onclick="mudarSubOp(this)"><span style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,rgba(59,130,246,0.30),rgba(59,130,246,0.10));border:1px solid rgba(59,130,246,0.30);color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;margin-right:6px;vertical-align:-6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg></span>Laboratório</button>
                 <button class="sub-btn" data-op-sub="op-notas-tab" onclick="mudarSubOp(this)"><span style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,rgba(59,130,246,0.30),rgba(59,130,246,0.10));border:1px solid rgba(59,130,246,0.30);color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;margin-right:6px;vertical-align:-6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>Notas</button>
                 <button class="sub-btn" data-op-sub="op-cadastro" onclick="mudarSubOp(this)"><span style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,rgba(59,130,246,0.30),rgba(59,130,246,0.10));border:1px solid rgba(59,130,246,0.30);color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;margin-right:6px;vertical-align:-6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-9 9-5-5"/></svg></span>Cadastro</button>
@@ -20494,7 +20496,7 @@
 
             listaLojas.forEach(function(loja){
                 var lid = String(loja.id);
-                var todosProdsLoja = produtos.filter(function(p){ return String(p.loja) === lid; });
+                var todosProdsLoja = produtos.filter(function(p){ return String(p.loja) === lid || (loja.nome && p.loja === loja.nome); });
                 var mostrarArquivados = !!_opLojasVerArquivados[lid];
                 var prodsAtivos    = todosProdsLoja.filter(function(p){ return !p.arquivado; });
                 var prodsArquivados = todosProdsLoja.filter(function(p){ return p.arquivado; });
@@ -20568,7 +20570,9 @@
                     var itensEstoque = prodsAtivos.map(function(p){
                         var qtdItem = _opQtdEstoque(estoque, p.id);
                         var vendaItem = parseFloat(p.precoVenda) || 0;
-                        return { nome: p.nome, qtd: qtdItem, venda: vendaItem, total: qtdItem * vendaItem };
+                        var _eI = _estLinha(p.id);
+                        var _cidI = (_eI && _eI.gerenciado) ? (_eI.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).map(function(x){ return x.cidade + ' ' + x.quantidade; }).join(' · ') : '';
+                        return { nome: p.nome + (_cidI ? ' — ' + _cidI : ''), qtd: qtdItem, venda: vendaItem, total: qtdItem * vendaItem };
                     }).filter(function(x){ return x.qtd > 0; })
                       .sort(function(a,b){ return b.total - a.total; });
 
@@ -20645,6 +20649,7 @@
                                 : '<div onclick="_opLojasArquivarProduto(' + p.id + ')" style="text-align:center;color:var(--text-dim);font-size:12px;cursor:pointer;" title="Arquivar">🗑️</div>'
                             ) +
                         '</div>';
+                        html += _opLinhaVariacoes(p.id);
                     });
 
                     if (prodsLoja.length > 3) {
@@ -20750,6 +20755,29 @@
             html += '</div>';
 
             el.innerHTML = html;
+        }
+
+        // Estoque unificado: cores/variações e cidades embaixo do produto no card da loja
+        function _opLinhaVariacoes(prodId) {
+            var e = _estLinha(prodId);
+            if (!e || !e.gerenciado) return '';
+            var partes = [];
+            var cores = e.cores || {};
+            var nomes = Object.keys(cores);
+            if (nomes.length) {
+                nomes.forEach(function(n){
+                    var c = cores[n] || {};
+                    var cid = (c.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).map(function(x){ return x.cidade + ' ' + x.quantidade; }).join(' · ');
+                    partes.push('<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 0 0;"><span style="width:8px;height:8px;border-radius:50%;background:' + (c.hex || '#94a3b8') + ';display:inline-block;"></span>' +
+                        _esc(n) + ' <strong style="color:var(--text-main);">' + (c.quantidade || 0) + '</strong>' + (cid ? ' <span style="color:var(--text-dim);">(' + _esc(cid) + ')</span>' : '') + '</span>');
+                });
+            } else {
+                (e.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).forEach(function(x){
+                    partes.push('<span style="margin:2px 8px 0 0;">📍 ' + _esc(x.cidade) + ' <strong style="color:var(--text-main);">' + x.quantidade + '</strong></span>');
+                });
+            }
+            if (!partes.length) return '';
+            return '<div style="font-size:10px;color:var(--text-muted);padding:0 8px 6px 12px;margin-top:-1px;display:flex;flex-wrap:wrap;">' + partes.join('') + '</div>';
         }
 
         function _opLojasToggleExpandir(lid) {
@@ -21467,7 +21495,7 @@
         var _OP_INIT = {
             'op-vendas':    function(){ if (typeof atualizarSelects === 'function') atualizarSelects(); },
             'op-cadastro':  function(){ if (typeof atualizarListaProdutos === 'function') atualizarListaProdutos(); if (typeof atualizarSelects === 'function') atualizarSelects(); },
-            'op-estoque':   function(){ if (typeof renderEstoque === 'function') renderEstoque(); },
+            'op-estoque':   function(){ if (typeof atualizarEstoque === 'function') atualizarEstoque(); },
             'op-compras':   function(){ vpRenderComprasOp(); },
             'op-simulador': function(){ if (typeof calcularSimulador === 'function') calcularSimulador(); if (typeof renderEvolucao === 'function') renderEvolucao(); if (typeof renderComparativoLojas === 'function') renderComparativoLojas(); },
             // Novas
@@ -24345,6 +24373,12 @@
             if (tab === 'menu-mais') { abrirSidebar(); return; }
             const navBtn = document.querySelector(`.nav-btn[data-tab="${tab}"]`);
             if (navBtn) navBtn.click();
+            else if (tab === 'estoque' || tab === 'vendas') {
+                // Estoque e Vendas ficam dentro de Operações
+                ativarAba('operacoes');
+                const sub = document.querySelector('[data-op-sub="op-' + tab + '"]');
+                if (sub) setTimeout(function(){ mudarSubOp(sub); }, 50);
+            }
             document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
         }
