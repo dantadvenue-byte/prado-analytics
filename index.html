@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.08.13.13';
+        window.APP_VERSION = '2026.12.01.01';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -2032,10 +2032,14 @@
             </div>
             <div class="form-group" style="margin-bottom: 15px;">
                 <label>Tipo</label>
-                <select id="movTipo">
+                <select id="movTipo" onchange="_estPreencherCidades('movCidade','movCidadeBox',produtoMovimentoId,corMovimento,this.value)">
                     <option value="entrada">📥 Entrada</option>
                     <option value="saida">📤 Saída</option>
                 </select>
+            </div>
+            <div class="form-group" id="movCidadeBox" style="margin-bottom: 15px; display:none;">
+                <label>Cidade</label>
+                <select id="movCidade"></select>
             </div>
             <div class="form-group" style="margin-bottom: 15px;">
                 <label>Quantidade *</label>
@@ -2072,9 +2076,13 @@
                     </div>
                     <div class="form-group">
                         <label>Cor</label>
-                        <select id="vendaCor" onchange="previewVenda()">
+                        <select id="vendaCor" onchange="previewVenda();_estPreencherCidades('vendaCidade','vendaCidadeBox',document.getElementById('vendaProduto').value,this.value,'saida')">
                             <option value="">Sem variação de cor</option>
                         </select>
+                    </div>
+                    <div class="form-group" id="vendaCidadeBox" style="display:none;">
+                        <label>Cidade do estoque</label>
+                        <select id="vendaCidade"></select>
                     </div>
                     <div class="form-group">
                         <label>Quantidade *</label>
@@ -4769,6 +4777,7 @@
                     const chave = Object.keys(estoque).find(k => String(k) === String(prod.id));
                     if (!chave) {
                         estoque[String(prod.id)] = { quantidade: prod.quantidade || 0, historico: [] };
+                        try { if (_snap['estoque']) _snapPut('estoque', String(prod.id), estoque[String(prod.id)]); } catch(e) {}
                         atualizado = true;
                     }
                 });
@@ -5720,7 +5729,7 @@
                         </select>
                     </div>
                     <div class="form-group"><label>Quantidade</label>
-                        <input type="number" id="ep-qtd" value="${prod.quantidade||0}" style="width:100%;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:10px;border-radius:8px;font-family:inherit;">
+                        <input type="number" id="ep-qtd" value="${(_estLinha(prod.id) && _estLinha(prod.id).quantidade != null) ? _estLinha(prod.id).quantidade : (prod.quantidade||0)}"${(_estLinha(prod.id)||{}).gerenciado ? ' readonly title="Estoque por cor e cidade: ajuste pela aba Estoque"' : ''} style="width:100%;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:10px;border-radius:8px;font-family:inherit;">
                     </div>
                     <div class="form-group"><label>Playbook</label>
                         <input type="text" id="ep-playbook" value="${prod.playbook||''}" style="width:100%;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:10px;border-radius:8px;font-family:inherit;">
@@ -5864,7 +5873,7 @@
             var pid     = produtos[idx].id;
             // Preserva quaisquer atributos existentes (cores, historico)
             var entradaExistente = estoque[pid] || estoque[String(pid)] || {};
-            estoque[pid] = { ...entradaExistente, quantidade: qtdSet };
+            if (!entradaExistente.gerenciado) estoque[pid] = { ...entradaExistente, quantidade: qtdSet };
             // Remove versão com id string se existia diferente (evita duplicação)
             if (estoque[String(pid)] && String(pid) !== String(pid)) delete estoque[String(pid)];
 
@@ -6551,7 +6560,8 @@
             lojas.forEach(l => { porLoja[String(l.id)] = { nome: l.nome, produtos: [] }; });
 
             produtos.forEach(prod => {
-                const lojaKey = String(prod.loja);
+                const _lojaObj = lojas.find(l => String(l.id) === String(prod.loja) || (l.nome && l.nome === prod.loja));
+                const lojaKey = _lojaObj ? String(_lojaObj.id) : String(prod.loja);
                 if (porLoja[lojaKey]) {
                     const chaveEst = Object.keys(estoque).find(k => String(k) === String(prod.id));
                     const qtdEstoque = chaveEst !== undefined ? estoque[chaveEst].quantidade : prod.quantidade;
@@ -6579,6 +6589,7 @@
                                     <span class="cor-badge" style="background:${dadosCor.hex};"></span>
                                     <span>${nomeCor}</span>
                                     <strong style="color:var(--purple-light);">${dadosCor.quantidade} un</strong>
+                                    ${dadosCor.por_cidade && dadosCor.por_cidade.length ? '<span style="font-size:10px;color:var(--text-muted);">' + dadosCor.por_cidade.filter(x => (x.quantidade||0) > 0).map(x => x.cidade + ' ' + x.quantidade).join(' · ') + '</span>' : ''}
                                     <div class="cor-estoque-btns">
                                         <button class="cor-estoque-btn cor-btn-entrada" onclick="abrirModalCor(${prod.id},'${nomeCor}','entrada')">+</button>
                                         <button class="cor-estoque-btn cor-btn-saida" onclick="abrirModalCor(${prod.id},'${nomeCor}','saida')">−</button>
@@ -6592,6 +6603,7 @@
                         <div class="estoque-produto-row">
                             <div>
                                 <div class="estoque-produto-nome">${prod.nome}</div>
+                                ${(function(){ const _e = _estLinha(prod.id); return (_e && _e.gerenciado) ? '<div style="margin-top:3px;">' + _estChipsCidades(_e.por_cidade) + '</div>' : ''; })()}
                                 <div class="estoque-produto-sub">Compra: R$ ${(prod.precoCusto||prod.custoDireto||0).toFixed(2)} | Revenda: R$ ${prod.precoVenda.toFixed(2)}</div>
                                 ${(() => {
                                     const dias = prod.data ? Math.floor((new Date() - new Date(prod.data)) / (1000*60*60*24)) : 0;
@@ -6650,6 +6662,8 @@
 
         function abrirModalEstoque(prodId, prodNome, tipo) {
             produtoMovimentoId = prodId;
+            corMovimento = null;
+            _estPreencherCidades('movCidade', 'movCidadeBox', prodId, null, tipo);
             document.getElementById('modalEstoqueTitulo').textContent = `${tipo === 'entrada' ? '📥 Entrada' : '📤 Saída'} — ${prodNome}`;
             document.getElementById('movTipo').value = tipo;
             document.getElementById('movQtd').value = '1';
@@ -6667,6 +6681,7 @@
         function abrirModalCor(prodId, nomeCor, tipo) {
             produtoMovimentoId = prodId;
             corMovimento = nomeCor;
+            _estPreencherCidades('movCidade', 'movCidadeBox', prodId, nomeCor, tipo);
             document.getElementById('modalEstoqueTitulo').textContent = `${tipo === 'entrada' ? '📥 Entrada' : '📤 Saída'} — ${nomeCor}`;
             document.getElementById('movTipo').value = tipo;
             document.getElementById('movQtd').value = '1';
@@ -6711,6 +6726,13 @@
                 estoque[produtoMovimentoId].historico.push({ data: new Date().toLocaleDateString('pt-BR'), tipo, qtd, obs });
             }
 
+            const _boxMov = document.getElementById('movCidadeBox');
+            window._estHint = {
+                cidade_id: (_boxMov && _boxMov.style.display !== 'none') ? (document.getElementById('movCidade').value || null) : null,
+                cor: corMovimento || null,
+                motivo: tipo === 'entrada' ? 'entrada' : 'saida',
+                obs: obs || null
+            };
             await _salvar('estoque', estoque);
             corMovimento = null;
             fecharModalEstoque();
@@ -7013,6 +7035,7 @@
                 opt.textContent = `${nome} (${dados.quantidade} em estoque)`;
                 select.appendChild(opt);
             });
+            _estPreencherCidades('vendaCidade', 'vendaCidadeBox', prodId, '', 'saida');
         }
 
         // ═══════════════════════════════════════════════════════════════
@@ -7241,6 +7264,9 @@
             });
 
             // Salvar estoque antes de continuar (crítico)
+            const _boxVen = document.getElementById('vendaCidadeBox');
+            const _vendaCidadeSel = (_boxVen && _boxVen.style.display !== 'none') ? (document.getElementById('vendaCidade').value || null) : null;
+            window._estHint = { cidade_id: _vendaCidadeSel, cor: cor || null, motivo: 'venda_analytics', obs: 'Venda registrada' };
             await _salvar('estoque', estoque);
             // ─────────────────────────────────────────────────────
 
@@ -7256,7 +7282,7 @@
             const venda = {
                 id: Date.now(), data,
                 produtoId: String(prod.id), produtoNome: prod.nome,
-                cor: cor || null, quantidade: qtd, precoUnitario: preco,
+                cor: cor || null, cidadeId: _vendaCidadeSel ? Number(_vendaCidadeSel) : null, quantidade: qtd, precoUnitario: preco,
                 desconto, precoFinal, custoUnitario: custoUnit,
                 meuLucroPct: prod.meuLucroPct ?? 100,
                 lucroUnitario: lucroUnit, lucroTotal,
@@ -7427,6 +7453,7 @@
             });
             if (chaveEst) {
                 estoque[chaveEst].quantidade = (estoque[chaveEst].quantidade || 0) + (venda.quantidade || 1);
+                window._estHint = { cidade_id: venda.cidadeId || null, cor: venda.cor || null, motivo: 'estorno', obs: 'Venda desfeita' };
                 await _salvar('estoque', estoque);
             }
 
@@ -16556,6 +16583,7 @@
 
             // Salvar tudo
             try {
+                window._estHint = { motivo: 'entrada', obs: 'Compra programada realizada' };
                 await Promise.all([
                     _salvar('fin-compras', compras),
                     _salvar('produtos', produtos),
@@ -19552,7 +19580,324 @@
         // IMPORTANTE: usa _lsSet (referência ao setItem original) para evitar loop
         // com o patch de localStorage.setItem instalado abaixo.
         let _lsSet = localStorage.setItem.bind(localStorage); // será sobrescrito pelo patch
+        // ═══════════════════════════════════════════════════
+        // v2026.12 — ESTOQUE UNIFICADO COM O CRM + SALVAR SÓ O QUE MUDOU
+        // ═══════════════════════════════════════════════════
+        // _snap guarda, por chave, a última versão conhecida do servidor de cada item
+        // (id → JSON). Assim o salvar manda só o que ESTE aparelho alterou e só apaga o
+        // que ESTE aparelho removeu — nunca apaga/sobrescreve o que o CRM (ou outro
+        // aparelho) gravou e este ainda não viu.
+        // Estoque: nunca grava a tabela direto. As diferenças viram movimentos na função
+        // estoque_aplicar do banco (variação × cidade do CRM); depois relê as linhas.
+        const _snap = {};
+        const _ultimoSync = {};
+        window._estHint = null;      // {cidade_id, cor, motivo, obs, venda_ref} da próxima gravação de estoque
+        window._cidadesCRM = [];
+
+        function _snapReset(chave, valor) {
+            const m = {};
+            const schema = _SCHEMA[chave];
+            if (schema && schema.tipo === 'array' && Array.isArray(valor)) {
+                valor.forEach(it => { if (it && it.id != null) m[String(it.id)] = JSON.stringify(it); });
+            } else if (schema && schema.tipo === 'dict' && valor && typeof valor === 'object') {
+                Object.keys(valor).forEach(k => { m[String(k)] = JSON.stringify(valor[k]); });
+            }
+            _snap[chave] = m;
+        }
+        function _snapIgual(chave, id, v) {
+            const m = _snap[chave];
+            return !!m && m[String(id)] === JSON.stringify(v);
+        }
+        function _snapPut(chave, id, v) { if (!_snap[chave]) _snap[chave] = {}; _snap[chave][String(id)] = JSON.stringify(v); }
+        function _snapDel(chave, id) { if (_snap[chave]) delete _snap[chave][String(id)]; }
+        function _marcarSync(tabela, rows) {
+            (rows || []).forEach(r => {
+                if (r && r.atualizado_em && (!_ultimoSync[tabela] || new Date(r.atualizado_em) > new Date(_ultimoSync[tabela]))) {
+                    _ultimoSync[tabela] = r.atualizado_em;
+                }
+            });
+            if (!_ultimoSync[tabela]) _ultimoSync[tabela] = new Date(Date.now() - 60000).toISOString();
+        }
+
+        // Porta de entrada de todas as gravações
         async function _salvar(chave, valor) {
+            if (chave === 'estoque') {
+                _db['estoque'] = valor;
+                return _estoqueSincronizar(valor);
+            }
+            const p = _salvarBase(chave, valor);
+            if (chave === 'produtos') { window._pSalvarProdutos = p; }
+            return p;
+        }
+
+        function _estMsgErro(e) {
+            const m = String((e && (e.message || e.details)) || e || '');
+            if (m.indexOf('estoque_insuficiente') >= 0) return 'Estoque insuficiente — ' + m.split('estoque_insuficiente:').pop().trim();
+            if (m.indexOf('escolha_a_cor') >= 0) return 'Escolha a cor/variação — ' + m.split('escolha_a_cor:').pop().trim();
+            if (m.indexOf('variacao_inexistente') >= 0) return 'Essa cor/variação não existe no estoque — ' + m.split('variacao_inexistente:').pop().trim();
+            if (m.indexOf('cidade_obrigatoria') >= 0) return 'Escolha a cidade do estoque — ' + m.split('cidade_obrigatoria:').pop().trim();
+            if (m.indexOf('sem_permissao') >= 0) return 'Sem permissão para mexer no estoque (só admin ou gestor).';
+            return 'Erro ao salvar o estoque: ' + m.slice(0, 200);
+        }
+
+        function _estRestaurar() {
+            const m = _snap['estoque'] || {};
+            const est = {};
+            Object.keys(m).forEach(k => { try { est[k] = JSON.parse(m[k]); } catch (e) {} });
+            _db['estoque'] = est;
+            try { _lsSet('estoque', JSON.stringify(est)); } catch (e) {}
+        }
+
+        async function _estoqueRecarregarIds(ids) {
+            if (!ids || !ids.length) return;
+            const lista = ids.map(id => '"' + String(id).replace(/"/g, '') + '"').join(',');
+            const rows = await _sbFetch('estoque', { query: '?id=in.(' + encodeURIComponent(lista) + ')' });
+            const est = _db['estoque'] || {};
+            (rows || []).forEach(r => { est[String(r.id)] = r.dados; _snapPut('estoque', r.id, r.dados); });
+            _db['estoque'] = est;
+            _marcarSync('estoque', rows);
+            try { _lsSet('estoque', JSON.stringify(est)); } catch (e) {}
+        }
+
+        async function _estoqueSincronizar(novo) {
+            const hint = window._estHint || {};
+            window._estHint = null;
+            if (!_dbPronto || !_snap['estoque']) {
+                alert('Aguarde o Analytics terminar de carregar os dados do banco antes de mexer no estoque.');
+                throw new Error('estoque_nao_carregado');
+            }
+            const snapM = _snap['estoque'];
+            const itens = [];
+            const afetados = [];
+            Object.keys(novo || {}).forEach(k => {
+                const ent = novo[k];
+                if (!ent || typeof ent !== 'object') return;
+                if (snapM[String(k)] === JSON.stringify(ent)) return;
+                let antigo = null;
+                try { antigo = snapM[String(k)] ? JSON.parse(snapM[String(k)]) : null; } catch (e) {}
+                const coresN = ent.cores || {}, coresA = (antigo && antigo.cores) || {};
+                let somaCores = 0;
+                const nomes = {};
+                Object.keys(coresN).forEach(c => nomes[c] = 1);
+                Object.keys(coresA).forEach(c => nomes[c] = 1);
+                Object.keys(nomes).forEach(c => {
+                    const d = (parseInt((coresN[c] || {}).quantidade) || 0) - (parseInt((coresA[c] || {}).quantidade) || 0);
+                    if (d) {
+                        somaCores += d;
+                        itens.push({ produto_id: String(k), cor: c, hex: (coresN[c] || {}).hex || null, delta: d });
+                    }
+                });
+                const dTot = (parseInt(ent.quantidade) || 0) - (parseInt(antigo && antigo.quantidade) || 0);
+                const dGeral = dTot - somaCores;
+                if (dGeral) itens.push({ produto_id: String(k), cor: hint.cor || null, delta: dGeral });
+                afetados.push(String(k));
+            });
+            if (!itens.length) { _estRestaurar(); return; }
+            itens.forEach(it => {
+                if (hint.cidade_id) it.cidade_id = Number(hint.cidade_id);
+                if (hint.obs) it.obs = hint.obs;
+                if (hint.venda_ref) it.venda_ref = String(hint.venda_ref);
+                if (hint.motivo) {
+                    it.motivo = (it.delta > 0 && (hint.motivo === 'venda_analytics' || hint.motivo === 'saida')) ? 'estorno' : hint.motivo;
+                    if (it.delta < 0 && (hint.motivo === 'entrada' || hint.motivo === 'estorno')) it.motivo = 'saida';
+                }
+            });
+            // Produto novo: espera o produto chegar no banco (a função usa a loja dele para achar a cidade).
+            if (window._pSalvarProdutos) { try { await window._pSalvarProdutos; } catch (e) {} }
+            const r = await window._sb.rpc('estoque_aplicar', { p_itens: itens });
+            if (r.error) {
+                _estRestaurar();
+                const msg = _estMsgErro(r.error);
+                alert('⚠️ ' + msg);
+                throw new Error(msg);
+            }
+            try { await _estoqueRecarregarIds(afetados); }
+            catch (e) { console.warn('[Estoque] releitura falhou:', e); }
+            return r.data;
+        }
+
+        // Atualização incremental: traz só o que mudou no servidor (CRM ou outro aparelho).
+        let _sincronizando = false;
+        const _CHAVES_SYNC = ['produtos', 'vendas', 'estoque', 'fin-movs', 'fin-caixas', 'lojas'];
+        async function _atualizarDoServidor(chaves) {
+            if (!_dbPronto || _sincronizando || !window._SB_AUTH || !window._SB_AUTH.token) return;
+            _sincronizando = true;
+            const mudou = {};
+            try {
+                for (const chave of (chaves || _CHAVES_SYNC)) {
+                    const schema = _SCHEMA[chave];
+                    if (!schema || schema.prefixo) continue;
+                    const t = schema.tabela;
+                    if (!_ultimoSync[t]) continue;
+                    const desde = new Date(new Date(_ultimoSync[t]).getTime() - 5 * 60000).toISOString();
+                    let rows;
+                    try { rows = await _sbFetch(t, { query: '?atualizado_em=gt.' + encodeURIComponent(desde) + '&order=atualizado_em.asc' }); }
+                    catch (e) { continue; }
+                    if (!rows || !rows.length) continue;
+                    _marcarSync(t, rows);
+                    if (schema.tipo === 'array') {
+                        const arr = Array.isArray(_db[chave]) ? _db[chave] : [];
+                        rows.forEach(r => {
+                            const d = r.dados; if (!d) return;
+                            const id = String(d.id != null ? d.id : r.id);
+                            if (_snapIgual(chave, id, d)) return;
+                            const idx = arr.findIndex(x => x && String(x.id) === id);
+                            if (idx >= 0) {
+                                if (!_snapIgual(chave, id, arr[idx])) return; // alterado aqui e ainda não salvo: mantém o local
+                                arr[idx] = d;
+                            } else {
+                                arr.push(d);
+                            }
+                            _snapPut(chave, id, d);
+                            mudou[chave] = 1;
+                        });
+                        _db[chave] = arr;
+                    } else if (schema.tipo === 'dict') {
+                        const obj = (_db[chave] && typeof _db[chave] === 'object') ? _db[chave] : {};
+                        rows.forEach(r => {
+                            const k = String(r.id);
+                            if (_snapIgual(chave, k, r.dados)) return;
+                            if (k in obj && !_snapIgual(chave, k, obj[k])) return;
+                            obj[k] = r.dados;
+                            _snapPut(chave, k, r.dados);
+                            mudou[chave] = 1;
+                        });
+                        _db[chave] = obj;
+                    }
+                    try { _lsSet(chave, JSON.stringify(_db[chave])); } catch (e) {}
+                }
+            } finally { _sincronizando = false; }
+            if (mudou['vendas']) _processarVendasPendentes();
+            if (Object.keys(mudou).length) _rerenderAposSync(mudou);
+        }
+
+        function _rerenderAposSync(mudou) {
+            // Não redesenha com modal aberto ou com o usuário digitando.
+            const ativo = document.activeElement;
+            if (ativo && /INPUT|TEXTAREA|SELECT/.test(ativo.tagName)) return;
+            if (document.querySelector('.modal-estoque.show')) return;
+            try { if ((mudou.estoque || mudou.produtos) && typeof atualizarEstoque === 'function') atualizarEstoque(); } catch (e) {}
+            try { if (mudou.vendas && typeof atualizarListaVendas === 'function') atualizarListaVendas(); } catch (e) {}
+            try { if ((mudou.produtos || mudou.estoque) && typeof atualizarListaProdutos === 'function') atualizarListaProdutos(); } catch (e) {}
+        }
+
+        // Vendas feitas no CRM chegam com pendenteFinanceiro: o Analytics lança no caixa
+        // (mesma regra da venda feita aqui). Só um aparelho "pega" cada venda.
+        let _processandoPend = false;
+        async function _processarVendasPendentes() {
+            if (_processandoPend || !_dbPronto) return;
+            _processandoPend = true;
+            try {
+                const vendas = _ler('vendas') || [];
+                for (const v of vendas.filter(x => x && x.pendenteFinanceiro === true)) {
+                    let pegou = false;
+                    try {
+                        const r = await window._sb.rpc('venda_financeiro_claim', { p_id: Number(v.id) });
+                        if (r.error) throw r.error;
+                        pegou = r.data === true;
+                    } catch (e) { console.warn('[CRM→Analytics] venda pendente:', e); continue; }
+                    delete v.pendenteFinanceiro;
+                    v.financeiroEm = new Date().toISOString();
+                    _snapPut('vendas', v.id, v);
+                    if (pegou) {
+                        try { await registrarEntradaFinanceira(v, v.caixaId || null); }
+                        catch (e) { console.error('[CRM→Analytics] caixa da venda', v.id, e); }
+                    }
+                }
+            } finally { _processandoPend = false; }
+        }
+
+        async function _carregarCidadesCRM() {
+            try {
+                const rows = await _sbFetch('crm_cidades', { query: '?select=id,nome,ordem&ativa=eq.true&order=ordem.asc' });
+                window._cidadesCRM = rows || [];
+            } catch (e) { window._cidadesCRM = []; }
+        }
+
+        let _estCanal = null;
+        function _ligarTempoRealEstoque() {
+            try {
+                if (_estCanal || !window._sb || !window._sb.channel) return;
+                _estCanal = window._sb.channel('analytics-estoque')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'estoque' }, function (payload) {
+                        const row = payload && payload.new;
+                        if (!row || row.id == null || !row.dados) return;
+                        const est = _db['estoque'] || {};
+                        const k = String(row.id);
+                        if (k in est && !_snapIgual('estoque', k, est[k])) return;
+                        est[k] = row.dados; _db['estoque'] = est; _snapPut('estoque', k, row.dados);
+                        _marcarSync('estoque', [row]);
+                        _rerenderAposSync({ estoque: 1 });
+                    })
+                    .subscribe();
+            } catch (e) { console.warn('[Estoque] tempo real indisponível:', e); }
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') _atualizarDoServidor();
+        });
+        window.addEventListener('focus', function () { _atualizarDoServidor(); });
+        setInterval(function () { if (document.visibilityState === 'visible') _atualizarDoServidor(); }, 60000);
+
+        // Helpers de cidade para as telas de estoque e venda
+        function _estLinha(prodId) {
+            const est = _ler('estoque') || {};
+            const k = Object.keys(est).find(x => String(x) === String(prodId));
+            return k !== undefined ? est[k] : null;
+        }
+        function _estPorCidade(prodId, cor) {
+            const e = _estLinha(prodId);
+            if (!e || !e.gerenciado) return null;
+            if (cor && e.cores && e.cores[cor]) return e.cores[cor].por_cidade || [];
+            return e.por_cidade || [];
+        }
+        function _estCidadeDaLoja(prodId) {
+            const prod = (_ler('produtos') || []).find(p => String(p.id) === String(prodId));
+            if (!prod) return null;
+            const loja = (_ler('lojas') || []).find(l => String(l.id) === String(prod.loja) || l.nome === prod.loja);
+            const nome = loja && loja.cidade ? String(loja.cidade).trim().toLowerCase() : '';
+            if (!nome) return null;
+            const c = (window._cidadesCRM || []).find(x => String(x.nome).trim().toLowerCase() === nome);
+            return c ? c.id : null;
+        }
+        // Preenche um <select> de cidade. Retorna false (e esconde a caixa) quando o produto
+        // não está no estoque unificado.
+        function _estPreencherCidades(selectId, boxId, prodId, cor, tipo) {
+            const sel = document.getElementById(selectId);
+            const box = boxId ? document.getElementById(boxId) : null;
+            if (!sel) return false;
+            const pc = _estPorCidade(prodId, cor);
+            if (!pc || !(window._cidadesCRM || []).length) {
+                sel.innerHTML = '<option value="">—</option>';
+                if (box) box.style.display = 'none';
+                return false;
+            }
+            if (box) box.style.display = '';
+            const qtdDe = {};
+            pc.forEach(x => { qtdDe[String(x.cidade_id)] = x.quantidade || 0; });
+            let cidades = window._cidadesCRM.slice();
+            if (tipo === 'saida') cidades = cidades.filter(c => (qtdDe[String(c.id)] || 0) > 0);
+            let padrao = null;
+            if (tipo === 'saida') {
+                let max = -1;
+                cidades.forEach(c => { const q = qtdDe[String(c.id)] || 0; if (q > max) { max = q; padrao = c.id; } });
+            } else {
+                padrao = _estCidadeDaLoja(prodId) || (pc[0] && pc[0].cidade_id) || (cidades[0] && cidades[0].id);
+            }
+            sel.innerHTML = cidades.length
+                ? cidades.map(c => '<option value="' + c.id + '"' + (String(c.id) === String(padrao) ? ' selected' : '') + '>' +
+                    c.nome + ' (' + (qtdDe[String(c.id)] || 0) + ' un)</option>').join('')
+                : '<option value="">Sem estoque em nenhuma cidade</option>';
+            return true;
+        }
+        function _estChipsCidades(lista) {
+            if (!lista || !lista.length) return '';
+            return lista.filter(x => (x.quantidade || 0) > 0).map(x =>
+                '<span style="display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:rgba(124,58,237,0.12);color:var(--purple-light);margin:2px 4px 0 0;">📍 ' +
+                x.cidade + ' ' + x.quantidade + '</span>').join('');
+        }
+
+        async function _salvarBase(chave, valor) {
             // 1. Atualizar cache e localStorage imediatamente (UI não trava)
             _db[chave] = valor;
             try { _lsSet(chave, JSON.stringify(valor)); } catch(e) {}
@@ -19586,7 +19931,7 @@
                 } else if (tipo === 'dict') {
                     // Objeto { chave: valor } — upsert cada entrada
                     const pref = prefixo || '';
-                    const entradas = Object.entries(valor);
+                    const entradas = Object.entries(valor).filter(([k, v]) => !_snapIgual(chave, k, v));
                     if (entradas.length === 0) return;
                     await Promise.all(entradas.map(([k, v]) =>
                         _sbFetch(tabela, {
@@ -19595,18 +19940,17 @@
                             prefer: 'resolution=merge-duplicates,return=minimal'
                         })
                     ));
+                    entradas.forEach(([k, v]) => _snapPut(chave, k, v));
 
                 } else {
                     // Arrays: upsert por item.id + deletar removidos
                     if (!Array.isArray(valor)) return;
 
-                    // Buscar IDs existentes
-                    const existentes = await _sbFetch(tabela, { query: '?select=id' });
-                    const idsExist = new Set((existentes || []).map(r => String(r.id)));
-                    const idsNovos = new Set(valor.map(item => String(item.id)));
-
-                    // Deletar removidos (em lotes de 50)
-                    const aRemover = [...idsExist].filter(id => !idsNovos.has(id));
+                    // v2026.12: NÃO busca a lista do servidor nem apaga o que não conhece.
+                    // Apaga só o que ESTE aparelho removeu e envia só o que ESTE aparelho alterou.
+                    const snapM = _snap[chave] || {};
+                    const idsNovos = new Set(valor.map(item => String(item && item.id)));
+                    const aRemover = Object.keys(snapM).filter(id => !idsNovos.has(id));
                     for (let i = 0; i < aRemover.length; i += 50) {
                         const lote = aRemover.slice(i, i + 50);
                         await _sbFetch(tabela, {
@@ -19614,33 +19958,30 @@
                             query: `?id=in.(${lote.join(',')})`,
                             prefer: 'return=minimal'
                         });
+                        lote.forEach(id => _snapDel(chave, id));
                     }
 
-                    // Upsert atuais
-                    // Se algum item tem foto, enviar individualmente para evitar payload grande
-                    const temFoto = valor.some(item => item.foto && item.foto.length > 1000);
+                    const alterados = valor.filter(item => item && snapM[String(item.id)] !== JSON.stringify(item));
+                    // Se algum item alterado tem foto, envia um por um (payload grande)
+                    const temFoto = alterados.some(item => item.foto && item.foto.length > 1000);
                     if (temFoto) {
-                        // Enviar um por um
-                        for (const item of valor) {
+                        for (const item of alterados) {
                             await _sbFetch(tabela, {
                                 method: 'POST',
                                 body: _withUid({ id: item.id, dados: item, atualizado_em: ts }),
                                 prefer: 'resolution=merge-duplicates,return=minimal'
                             });
+                            _snapPut(chave, item.id, item);
                         }
                     } else {
-                        // Sem foto: lotes de 100 (mais rápido)
-                        for (let i = 0; i < valor.length; i += 100) {
-                            const lote = valor.slice(i, i + 100).map(item => _withUid({
-                                id: item.id,
-                                dados: item,
-                                atualizado_em: ts
-                            }));
+                        for (let i = 0; i < alterados.length; i += 100) {
+                            const loteItens = alterados.slice(i, i + 100);
                             await _sbFetch(tabela, {
                                 method: 'POST',
-                                body: lote,
+                                body: loteItens.map(item => _withUid({ id: item.id, dados: item, atualizado_em: ts })),
                                 prefer: 'resolution=merge-duplicates,return=minimal'
                             });
+                            loteItens.forEach(item => _snapPut(chave, item.id, item));
                         }
                     }
                 }
@@ -19678,6 +20019,7 @@
                         prefer: 'resolution=merge-duplicates,return=minimal'
                     })
                 ));
+                entradas.forEach(([k, v]) => _snapPut(chave, k, v));
             } else {
                 // array: upsert o item individual
                 await _sbFetch(tabela, {
@@ -19685,6 +20027,7 @@
                     body: { id: item.id, dados: item, atualizado_em: ts },
                     prefer: 'resolution=merge-duplicates,return=minimal'
                 });
+                _snapPut(chave, item.id, item);
             }
         }
 
@@ -19699,6 +20042,7 @@
                 query: `?id=eq.${encodeURIComponent(sbId)}`,
                 prefer: 'return=minimal'
             });
+            _snapDel(chave, id);
         }
 
         // ── Carregar TUDO do Supabase → _db + localStorage ─
@@ -19721,6 +20065,7 @@
 
                 for (const [chave, schema] of Object.entries(_SCHEMA)) {
                     const rows = resultados[schema.tabela] || [];
+                    _marcarSync(schema.tabela, rows);
                     const pref = schema.prefixo || '';
                     let valor;
 
@@ -19768,6 +20113,7 @@
                             }, 1500);
                         } else {
                             _db[chave] = valor;
+                            _snapReset(chave, valor);
                             try { localStorage.setItem(chave, JSON.stringify(valor)); } catch(e) {}
                         }
                     }
@@ -19775,6 +20121,9 @@
 
                 _dbPronto = true;
                 mostrarLoadingDB(false);
+                _carregarCidadesCRM().then(function(){ try { atualizarEstoque(); } catch(e) {} });
+                _ligarTempoRealEstoque();
+                setTimeout(_processarVendasPendentes, 1500);
                 console.log('✅ [Supabase] Dados carregados. Tabelas:', Object.keys(_db).join(', '));
 
             } catch (e) {
@@ -28328,6 +28677,7 @@
                 const chaveEst = Object.keys(estoque).find(function(k){ return String(k) === String(venda.produtoId); });
                 if (chaveEst) {
                     estoque[chaveEst].quantidade = (estoque[chaveEst].quantidade || 0) + (venda.quantidade || 1);
+                    window._estHint = { cidade_id: venda.cidadeId || null, cor: venda.cor || null, motivo: 'estorno', obs: 'Venda desfeita' };
                     await _salvar('estoque', estoque);
                 }
             }
@@ -30352,6 +30702,7 @@
             });
 
             try {
+                window._estHint = { motivo: 'venda_analytics', obs: 'Venda via caixa' };
                 await Promise.all([
                     _salvar('estoque', estoque),
                     _salvar('fin-movs', movs),
