@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.01.02';
+        window.APP_VERSION = '2026.12.01.03';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -21619,7 +21619,12 @@
             } else if (tabReal) {
                 // Sub-aba mapeada pra tab-content externa
                 var real = document.getElementById(tabReal);
-                if (real) real.style.display = 'block';
+                if (real) {
+                    // mostra dentro de Operações, embaixo da barra de sub-abas
+                    var _opEl = document.getElementById('operacoes');
+                    if (_opEl && real.parentNode !== _opEl) _opEl.appendChild(real);
+                    real.style.display = 'block';
+                }
             } else {
                 // op-compras (conteúdo próprio dentro do container)
                 var elContainer = document.getElementById(sub);
