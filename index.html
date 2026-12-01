@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.01.03';
+        window.APP_VERSION = '2026.12.01.04';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -6583,29 +6583,13 @@
                     totalUnidades += prod.qtdEstoque;
                     totalValor += prod.precoVenda * prod.qtdEstoque;
 
-                    const coresList = Object.entries(prod.coresEstoque || {});
-                    const coresHtmlEstoque = coresList.length > 0
-                        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
-                            ${coresList.map(([nomeCor, dadosCor]) =>
-                                `<div class="cor-estoque-item">
-                                    <span class="cor-badge" style="background:${dadosCor.hex};"></span>
-                                    <span>${nomeCor}</span>
-                                    <strong style="color:var(--purple-light);">${dadosCor.quantidade} un</strong>
-                                    ${dadosCor.por_cidade && dadosCor.por_cidade.length ? '<span style="font-size:10px;color:var(--text-muted);">' + dadosCor.por_cidade.filter(x => (x.quantidade||0) > 0).map(x => x.cidade + ' ' + x.quantidade).join(' · ') + '</span>' : ''}
-                                    <div class="cor-estoque-btns">
-                                        <button class="cor-estoque-btn cor-btn-entrada" onclick="abrirModalCor(${prod.id},'${nomeCor}','entrada')">+</button>
-                                        <button class="cor-estoque-btn cor-btn-saida" onclick="abrirModalCor(${prod.id},'${nomeCor}','saida')">−</button>
-                                    </div>
-                                </div>`
-                            ).join('')}
-                          </div>`
-                        : '';
+                    const coresHtmlEstoque = _estVariacoesHtml(prod);
 
                     rowsHtml += `
                         <div class="estoque-produto-row">
                             <div>
                                 <div class="estoque-produto-nome">${prod.nome}</div>
-                                ${(function(){ const _e = _estLinha(prod.id); return (_e && _e.gerenciado) ? '<div style="margin-top:3px;">' + _estChipsCidades(_e.por_cidade) + '</div>' : ''; })()}
+                                ${(function(){ const _e = _estLinha(prod.id); return (_e && _e.gerenciado && _estVarLista(prod.id).lista.length > 1) ? '<div style="margin-top:3px;">' + _estChipsCidades(_e.por_cidade) + '</div>' : ''; })()}
                                 <div class="estoque-produto-sub">Compra: R$ ${(prod.precoCusto||prod.custoDireto||0).toFixed(2)} | Revenda: R$ ${prod.precoVenda.toFixed(2)}</div>
                                 ${(() => {
                                     const dias = prod.data ? Math.floor((new Date() - new Date(prod.data)) / (1000*60*60*24)) : 0;
@@ -6660,6 +6644,152 @@
             });
 
             document.getElementById('estoque-content').innerHTML = html || '<div class="no-data">Nenhum produto cadastrado</div>';
+        }
+
+        // ── v2026.12.01.04 — variações (cor/modelo) embaixo de cada produto na tela de Estoque ──
+        // Produto do estoque unificado sempre mostra todas as variações, inclusive "Sem cor"
+        // (o banco esconde a "Sem cor" quando ela é a única) e as que estão zeradas.
+        function _estVarLista(prodId) {
+            const e = _estLinha(prodId);
+            if (!e) return { gerenciado: false, lista: [] };
+            const cores = e.cores || {};
+            let lista = Object.keys(cores).map(n => ({
+                nome: n, qtd: parseInt(cores[n].quantidade) || 0, hex: cores[n].hex || '#94a3b8',
+                por_cidade: cores[n].por_cidade || [], geral: false
+            }));
+            if (e.gerenciado && !lista.length) {
+                lista = [{ nome: 'Sem cor', qtd: parseInt(e.quantidade) || 0, hex: '#94a3b8', por_cidade: e.por_cidade || [], geral: true }];
+            }
+            lista.sort((a, b) => (a.nome === 'Sem cor') - (b.nome === 'Sem cor') || a.nome.localeCompare(b.nome, 'pt-BR'));
+            return { gerenciado: !!e.gerenciado, lista };
+        }
+        function _estVariacoesHtml(prod) {
+            const v = _estVarLista(prod.id);
+            const pid = JSON.stringify(String(prod.id)).replace(/"/g, '&quot;');
+            const pnome = JSON.stringify(String(prod.nome || '')).replace(/"/g, '&quot;');
+            const chips = v.lista.map(c => {
+                const cnome = JSON.stringify(c.nome).replace(/"/g, '&quot;');
+                const cid = c.por_cidade.filter(x => (x.quantidade || 0) > 0).map(x => _esc(x.cidade) + ' ' + x.quantidade).join(' · ');
+                const ent = c.geral ? `abrirModalEstoque(${pid},${pnome},'entrada')` : `abrirModalCor(${pid},${cnome},'entrada')`;
+                const sai = c.geral ? `abrirModalEstoque(${pid},${pnome},'saida')` : `abrirModalCor(${pid},${cnome},'saida')`;
+                return `<div class="cor-estoque-item"${c.qtd ? '' : ' style="opacity:.55;"'}>
+                        <span class="cor-badge" style="background:${_esc(c.hex)};"></span>
+                        <span>${_esc(c.nome)}</span>
+                        <strong style="color:var(--purple-light);">${c.qtd} un</strong>
+                        ${cid ? '<span style="font-size:10px;color:var(--text-muted);">' + cid + '</span>' : ''}
+                        <div class="cor-estoque-btns">
+                            <button class="cor-estoque-btn cor-btn-entrada" title="Entrada" onclick="${ent}">+</button>
+                            <button class="cor-estoque-btn cor-btn-saida" title="Saída" onclick="${sai}">−</button>
+                        </div>
+                    </div>`;
+            }).join('');
+            const btnNova = v.gerenciado
+                ? `<button onclick="abrirModalVariacao(${pid})" style="background:transparent;border:1px dashed var(--purple-light);color:var(--purple-light);border-radius:20px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer;">＋ Cor / variação</button>`
+                : '';
+            if (!chips && !btnNova) return '';
+            return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center;">${chips}${btnNova}</div>`;
+        }
+
+        // Modal: criar uma cor/variação nova ou passar unidades de uma variação para outra
+        // (ex.: das 5 "Sem cor" em Belém, 2 viram "Vermelha"). Tudo numa chamada só do
+        // estoque_aplicar, então ou grava tudo ou nada.
+        function abrirModalVariacao(prodId) {
+            const prod = (_ler('produtos') || []).find(p => String(p.id) === String(prodId));
+            if (!prod) return;
+            const v = _estVarLista(prodId);
+            const prev = document.getElementById('modal-variacao'); if (prev) prev.remove();
+            const origens = v.lista.filter(c => c.qtd > 0);
+            const st = 'width:100%;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:8px 10px;border-radius:8px;font-family:inherit;font-size:13px;';
+            const sugestoes = ['Preta','Branca','Cinza','Vermelha','Azul','Verde','Amarela','Rosa','Prata','Dourada'];
+            const m = document.createElement('div');
+            m.id = 'modal-variacao';
+            m.className = 'modal-estoque show';
+            m.innerHTML = `
+                <div class="modal-estoque-content" style="max-width:460px;">
+                    <div class="modal-header">
+                        <div class="modal-title">🎨 Cor / variação — ${_esc(prod.nome)}</div>
+                        <button class="modal-close" onclick="document.getElementById('modal-variacao').remove()">×</button>
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label>Nome da cor ou variação</label>
+                        <input id="mvNome" list="mvSug" placeholder="Ex.: Vermelha, Preta, 1000W..." style="${st}">
+                        <datalist id="mvSug">${v.lista.filter(c => c.nome !== 'Sem cor').map(c => '<option value="' + _esc(c.nome) + '">').join('')}${sugestoes.map(x => '<option value="' + x + '">').join('')}</datalist>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Se o nome já existir, as unidades vão para essa variação.</div>
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label>Cor da bolinha</label>
+                        <input id="mvHex" type="color" value="#7c3aed" style="width:60px;height:34px;padding:0;border:none;background:none;">
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label>De onde vêm as unidades</label>
+                        <select id="mvOrigem" onchange="_mvAtualizarCidades(${JSON.stringify(String(prodId)).replace(/"/g, '&quot;')})" style="${st}">
+                            ${origens.map((c, i) => '<option value="' + i + '"' + (c.nome === 'Sem cor' ? ' selected' : '') + '>Tirar de "' + _esc(c.nome) + '" (' + c.qtd + ' un)</option>').join('')}
+                            <option value="entrada"${origens.length ? '' : ' selected'}>Entrada nova (compra / chegada)</option>
+                        </select>
+                    </div>
+                    <div style="display:flex;gap:10px;margin-bottom:12px;">
+                        <div class="form-group" style="flex:1;"><label>Quantidade</label><input id="mvQtd" type="number" min="1" value="1" style="${st}"></div>
+                        <div class="form-group" style="flex:2;"><label>Cidade</label><select id="mvCidade" style="${st}"></select></div>
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px;"><label>Observação (opcional)</label><input id="mvObs" style="${st}"></div>
+                    <button class="btn-success" style="width:100%;padding:10px;" id="mvBtn" onclick="confirmarVariacao(${JSON.stringify(String(prodId)).replace(/"/g, '&quot;')})">Salvar</button>
+                </div>`;
+            document.body.appendChild(m);
+            window._mvOrigens = origens;
+            _mvAtualizarCidades(prodId);
+            setTimeout(() => { const el = document.getElementById('mvNome'); if (el) el.focus(); }, 50);
+        }
+        function _mvAtualizarCidades(prodId) {
+            const sel = document.getElementById('mvCidade');
+            const o = document.getElementById('mvOrigem').value;
+            const cidades = window._cidadesCRM || [];
+            if (o === 'entrada') {
+                const padrao = _estCidadeDaLoja(prodId);
+                sel.innerHTML = cidades.map(c => '<option value="' + c.id + '"' + (String(c.id) === String(padrao) ? ' selected' : '') + '>' + _esc(c.nome) + '</option>').join('');
+            } else {
+                const orig = (window._mvOrigens || [])[parseInt(o)];
+                const pc = (orig ? orig.por_cidade : []).filter(x => (x.quantidade || 0) > 0);
+                sel.innerHTML = pc.length
+                    ? pc.map(x => '<option value="' + x.cidade_id + '">' + _esc(x.cidade) + ' (' + x.quantidade + ' un)</option>').join('')
+                    : '<option value="">Sem estoque em nenhuma cidade</option>';
+            }
+        }
+        async function confirmarVariacao(prodId) {
+            const nome = (document.getElementById('mvNome').value || '').trim();
+            const hex = document.getElementById('mvHex').value;
+            const o = document.getElementById('mvOrigem').value;
+            const qtd = parseInt(document.getElementById('mvQtd').value) || 0;
+            const cidade = document.getElementById('mvCidade').value;
+            const obs = (document.getElementById('mvObs').value || '').trim();
+            if (!nome) { alert('Informe o nome da cor ou variação.'); return; }
+            if (nome.toLowerCase() === 'sem cor') { alert('Escolha um nome diferente de "Sem cor".'); return; }
+            if (qtd <= 0) { alert('Informe uma quantidade maior que zero.'); return; }
+            if (!cidade) { alert('Escolha a cidade.'); return; }
+            const itens = [];
+            if (o === 'entrada') {
+                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, cidade_id: Number(cidade), motivo: 'entrada', obs: obs || null });
+            } else {
+                const orig = (window._mvOrigens || [])[parseInt(o)];
+                if (!orig) { alert('Escolha de onde vêm as unidades.'); return; }
+                if (orig.nome.toLowerCase() === nome.toLowerCase()) { alert('A origem e o destino são a mesma variação.'); return; }
+                const disp = ((orig.por_cidade || []).find(x => String(x.cidade_id) === String(cidade)) || {}).quantidade || 0;
+                if (qtd > disp) { alert('"' + orig.nome + '" só tem ' + disp + ' un nessa cidade.'); return; }
+                const txt = obs || ('Separado de "' + orig.nome + '" para "' + nome + '"');
+                itens.push({ produto_id: String(prodId), cor: orig.geral ? null : orig.nome, delta: -qtd, cidade_id: Number(cidade), motivo: 'ajuste', obs: txt });
+                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, cidade_id: Number(cidade), motivo: 'ajuste', obs: txt });
+            }
+            const btn = document.getElementById('mvBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+            const r = await window._sb.rpc('estoque_aplicar', { p_itens: itens });
+            if (r.error) {
+                if (btn) { btn.disabled = false; btn.textContent = 'Salvar'; }
+                alert('⚠️ ' + _estMsgErro(r.error));
+                return;
+            }
+            try { await _estoqueRecarregarIds([String(prodId)]); } catch (e) { console.warn('[Estoque] releitura falhou:', e); }
+            const m = document.getElementById('modal-variacao'); if (m) m.remove();
+            atualizarEstoque();
+            try { atualizarListaProdutos(); } catch (e) {}
         }
 
         function abrirModalEstoque(prodId, prodNome, tipo) {
