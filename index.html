@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.01.04';
+        window.APP_VERSION = '2026.12.01.05';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -1388,7 +1388,10 @@
                 <div id="mensagem-loja" style="margin-top:10px;"></div>
             </div>
             <div class="form-section">
-                <div class="form-title">🏪 Lojas Cadastradas</div>
+                <div class="form-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <span>🏪 Lojas Cadastradas</span>
+                    <button class="btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="abrirCidadesLojas()">🏙️ Cidades atendidas</button>
+                </div>
                 <div id="lista-lojas"></div>
             </div>
             </div>
@@ -5081,6 +5084,7 @@
                     <div>
                         <div style="font-size:14px;font-weight:700;color:var(--text-main);">${loja.nome}</div>
                         <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${loja.cidade||'Sem cidade'}${loja.fone?' · '+loja.fone:''}</div>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">🏙️ Atende: ${_lcCidadesDaLojaTxt(loja.id)} <a href="#" onclick="abrirCidadesLojas(${loja.id});return false;" style="color:var(--purple-light);">editar</a></div>
                     </div>
                     <button class="btn-danger" style="padding:6px 12px;font-size:12px;" onclick="deletarLoja(${loja.id})">🗑️ Deletar</button>
                 </div>`;
@@ -6589,7 +6593,7 @@
                         <div class="estoque-produto-row">
                             <div>
                                 <div class="estoque-produto-nome">${prod.nome}</div>
-                                ${(function(){ const _e = _estLinha(prod.id); return (_e && _e.gerenciado && _estVarLista(prod.id).lista.length > 1) ? '<div style="margin-top:3px;">' + _estChipsCidades(_e.por_cidade) + '</div>' : ''; })()}
+                                
                                 <div class="estoque-produto-sub">Compra: R$ ${(prod.precoCusto||prod.custoDireto||0).toFixed(2)} | Revenda: R$ ${prod.precoVenda.toFixed(2)}</div>
                                 ${(() => {
                                     const dias = prod.data ? Math.floor((new Date() - new Date(prod.data)) / (1000*60*60*24)) : 0;
@@ -6669,7 +6673,7 @@
             const pnome = JSON.stringify(String(prod.nome || '')).replace(/"/g, '&quot;');
             const chips = v.lista.map(c => {
                 const cnome = JSON.stringify(c.nome).replace(/"/g, '&quot;');
-                const cid = c.por_cidade.filter(x => (x.quantidade || 0) > 0).map(x => _esc(x.cidade) + ' ' + x.quantidade).join(' · ');
+                const cid = '';
                 const ent = c.geral ? `abrirModalEstoque(${pid},${pnome},'entrada')` : `abrirModalCor(${pid},${cnome},'entrada')`;
                 const sai = c.geral ? `abrirModalEstoque(${pid},${pnome},'saida')` : `abrirModalCor(${pid},${cnome},'saida')`;
                 return `<div class="cor-estoque-item"${c.qtd ? '' : ' style="opacity:.55;"'}>
@@ -6722,21 +6726,18 @@
                     </div>
                     <div class="form-group" style="margin-bottom:12px;">
                         <label>De onde vêm as unidades</label>
-                        <select id="mvOrigem" onchange="_mvAtualizarCidades(${JSON.stringify(String(prodId)).replace(/"/g, '&quot;')})" style="${st}">
+                        <select id="mvOrigem" style="${st}">
                             ${origens.map((c, i) => '<option value="' + i + '"' + (c.nome === 'Sem cor' ? ' selected' : '') + '>Tirar de "' + _esc(c.nome) + '" (' + c.qtd + ' un)</option>').join('')}
                             <option value="entrada"${origens.length ? '' : ' selected'}>Entrada nova (compra / chegada)</option>
                         </select>
                     </div>
-                    <div style="display:flex;gap:10px;margin-bottom:12px;">
-                        <div class="form-group" style="flex:1;"><label>Quantidade</label><input id="mvQtd" type="number" min="1" value="1" style="${st}"></div>
-                        <div class="form-group" style="flex:2;"><label>Cidade</label><select id="mvCidade" style="${st}"></select></div>
-                    </div>
+                    <div class="form-group" style="margin-bottom:12px;"><label>Quantidade</label><input id="mvQtd" type="number" min="1" value="1" style="${st}"></div>
+                    <div style="font-size:11px;color:var(--text-muted);margin:-4px 0 12px;">🏪 Estoque da loja ${_esc(_estNomeLojaProduto(prodId) || '')}</div>
                     <div class="form-group" style="margin-bottom:14px;"><label>Observação (opcional)</label><input id="mvObs" style="${st}"></div>
                     <button class="btn-success" style="width:100%;padding:10px;" id="mvBtn" onclick="confirmarVariacao(${JSON.stringify(String(prodId)).replace(/"/g, '&quot;')})">Salvar</button>
                 </div>`;
             document.body.appendChild(m);
             window._mvOrigens = origens;
-            _mvAtualizarCidades(prodId);
             setTimeout(() => { const el = document.getElementById('mvNome'); if (el) el.focus(); }, 50);
         }
         function _mvAtualizarCidades(prodId) {
@@ -6759,24 +6760,22 @@
             const hex = document.getElementById('mvHex').value;
             const o = document.getElementById('mvOrigem').value;
             const qtd = parseInt(document.getElementById('mvQtd').value) || 0;
-            const cidade = document.getElementById('mvCidade').value;
             const obs = (document.getElementById('mvObs').value || '').trim();
             if (!nome) { alert('Informe o nome da cor ou variação.'); return; }
             if (nome.toLowerCase() === 'sem cor') { alert('Escolha um nome diferente de "Sem cor".'); return; }
             if (qtd <= 0) { alert('Informe uma quantidade maior que zero.'); return; }
-            if (!cidade) { alert('Escolha a cidade.'); return; }
             const itens = [];
             if (o === 'entrada') {
-                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, cidade_id: Number(cidade), motivo: 'entrada', obs: obs || null });
+                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, motivo: 'entrada', obs: obs || null });
             } else {
                 const orig = (window._mvOrigens || [])[parseInt(o)];
                 if (!orig) { alert('Escolha de onde vêm as unidades.'); return; }
                 if (orig.nome.toLowerCase() === nome.toLowerCase()) { alert('A origem e o destino são a mesma variação.'); return; }
-                const disp = ((orig.por_cidade || []).find(x => String(x.cidade_id) === String(cidade)) || {}).quantidade || 0;
-                if (qtd > disp) { alert('"' + orig.nome + '" só tem ' + disp + ' un nessa cidade.'); return; }
+                const disp = orig.qtd || 0;
+                if (qtd > disp) { alert('"' + orig.nome + '" só tem ' + disp + ' un.'); return; }
                 const txt = obs || ('Separado de "' + orig.nome + '" para "' + nome + '"');
-                itens.push({ produto_id: String(prodId), cor: orig.geral ? null : orig.nome, delta: -qtd, cidade_id: Number(cidade), motivo: 'ajuste', obs: txt });
-                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, cidade_id: Number(cidade), motivo: 'ajuste', obs: txt });
+                itens.push({ produto_id: String(prodId), cor: orig.geral ? null : orig.nome, delta: -qtd, motivo: 'ajuste', obs: txt });
+                itens.push({ produto_id: String(prodId), cor: nome, hex, delta: qtd, motivo: 'ajuste', obs: txt });
             }
             const btn = document.getElementById('mvBtn');
             if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
@@ -19939,6 +19938,93 @@
             } finally { _processandoPend = false; }
         }
 
+
+        // ═══ v2026.12.01.05 — Lojas × cidades atendidas (tabela loja_cidades, a mesma do CRM) ═══
+        window._lojaCidades = [];
+        async function _carregarLojaCidades() {
+            try { window._lojaCidades = (await _sbFetch('loja_cidades', { query: '?select=loja_id,cidade_id' })) || []; }
+            catch (e) { window._lojaCidades = []; }
+        }
+        function _estNomeLojaProduto(prodId) {
+            const e = _estLinha(prodId);
+            if (e && e.loja) return e.loja;
+            const prod = (_ler('produtos') || []).find(p => String(p.id) === String(prodId));
+            if (!prod) return '';
+            const l = (_ler('lojas') || []).find(x => String(x.id) === String(prod.loja) || x.nome === prod.loja);
+            return l ? l.nome : '';
+        }
+        function _lcCidadesDaLojaTxt(lojaId) {
+            const nomes = (window._lojaCidades || []).filter(x => String(x.loja_id) === String(lojaId))
+                .map(x => ((window._cidadesCRM || []).find(c => String(c.id) === String(x.cidade_id)) || {}).nome).filter(Boolean);
+            return nomes.length ? nomes.map(_esc).join(', ') : '<span style="opacity:.7">nenhuma</span>';
+        }
+        // Matriz cidades × lojas: marca quais lojas atendem cada cidade (e vice-versa).
+        async function abrirCidadesLojas(focoLojaId) {
+            await Promise.all([_carregarLojaCidades(), _carregarCidadesCRM()]);
+            const lojas = (_ler('lojas') || []).filter(l => !l.arquivada).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+            const cidades = (window._cidadesCRM || []);
+            const tem = {};
+            (window._lojaCidades || []).forEach(x => { tem[x.loja_id + '|' + x.cidade_id] = 1; });
+            const prev = document.getElementById('modal-cidades-lojas'); if (prev) prev.remove();
+            const th = 'padding:6px 8px;font-size:11px;color:var(--text-muted);font-weight:600;white-space:nowrap;';
+            let h = '<table style="border-collapse:collapse;width:100%;"><thead><tr><th style="' + th + 'text-align:left;position:sticky;left:0;background:var(--bg-card,#111827);">Cidade</th>';
+            lojas.forEach(l => { h += '<th style="' + th + (String(l.id) === String(focoLojaId) ? 'color:var(--purple-light);' : '') + '">' + _esc(l.nome) + '</th>'; });
+            h += '</tr></thead><tbody>';
+            cidades.forEach(c => {
+                h += '<tr style="border-top:1px solid var(--border);"><td style="padding:6px 8px;font-size:13px;font-weight:600;position:sticky;left:0;background:var(--bg-card,#111827);">' + _esc(c.nome) + '</td>';
+                lojas.forEach(l => {
+                    const on = !!tem[l.id + '|' + c.id];
+                    h += '<td style="text-align:center;padding:4px;' + (String(l.id) === String(focoLojaId) ? 'background:rgba(124,58,237,0.08);' : '') + '"><input type="checkbox" ' + (on ? 'checked ' : '') +
+                         'onchange="_lcAlternar(' + l.id + ',' + c.id + ',this)" style="width:16px;height:16px;cursor:pointer;"></td>';
+                });
+                h += '</tr>';
+            });
+            h += '</tbody></table>';
+            const m = document.createElement('div');
+            m.id = 'modal-cidades-lojas';
+            m.className = 'modal-estoque show';
+            m.innerHTML = '<div class="modal-estoque-content" style="max-width:920px;width:96%;">' +
+                '<div class="modal-header"><div class="modal-title">🏙️ Cidades atendidas por loja</div>' +
+                '<button class="modal-close" onclick="document.getElementById(\'modal-cidades-lojas\').remove();atualizarListaLojas();">×</button></div>' +
+                '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Marque quais lojas atendem cada cidade. O estoque é sempre da loja; as cidades servem para saber de onde sai a venda de cada cliente. Vale para o CRM também.</div>' +
+                '<div style="overflow:auto;max-height:60vh;">' + h + '</div>' +
+                '<div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap;">' +
+                '<input id="lcNovaCidade" placeholder="Nova cidade (ex.: Ananindeua)" style="flex:1;min-width:180px;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:8px 10px;border-radius:8px;font-family:inherit;font-size:13px;">' +
+                '<button class="btn-secondary" style="padding:8px 12px;font-size:12px;" onclick="_lcNovaCidade(' + (focoLojaId || 'null') + ')">＋ Cidade</button>' +
+                '<span id="lcMsg" style="font-size:12px;color:var(--text-muted);"></span></div>' +
+                '</div>';
+            document.body.appendChild(m);
+        }
+        async function _lcAlternar(lojaId, cidadeId, el) {
+            const msg = document.getElementById('lcMsg');
+            el.disabled = true;
+            let r;
+            try {
+                r = el.checked
+                    ? await window._sb.from('loja_cidades').insert({ loja_id: lojaId, cidade_id: cidadeId })
+                    : await window._sb.from('loja_cidades').delete().eq('loja_id', lojaId).eq('cidade_id', cidadeId);
+            } catch (e) { r = { error: e }; }
+            el.disabled = false;
+            if (r && r.error) {
+                el.checked = !el.checked;
+                if (msg) { msg.style.color = 'var(--red)'; msg.textContent = 'Não foi salvo (só admin ou gestor podem alterar).'; }
+                return;
+            }
+            if (el.checked) window._lojaCidades.push({ loja_id: lojaId, cidade_id: cidadeId });
+            else window._lojaCidades = window._lojaCidades.filter(x => !(String(x.loja_id) === String(lojaId) && String(x.cidade_id) === String(cidadeId)));
+            if (msg) { msg.style.color = 'var(--green-light)'; msg.textContent = 'Salvo ✓'; }
+        }
+        async function _lcNovaCidade(focoLojaId) {
+            const inp = document.getElementById('lcNovaCidade');
+            const nome = (inp.value || '').trim();
+            if (!nome) return;
+            const ordem = Math.max(0, ...(window._cidadesCRM || []).map(c => c.ordem || 0)) + 1;
+            const r = await window._sb.from('crm_cidades').insert({ nome, ordem }).select('id').single();
+            if (r.error) { const msg = document.getElementById('lcMsg'); msg.style.color = 'var(--red)'; msg.textContent = 'Não foi possível criar a cidade (só o admin cria cidades).'; return; }
+            if (focoLojaId) { try { await window._sb.from('loja_cidades').insert({ loja_id: focoLojaId, cidade_id: r.data.id }); } catch (e) {} }
+            abrirCidadesLojas(focoLojaId);
+        }
+
         async function _carregarCidadesCRM() {
             try {
                 const rows = await _sbFetch('crm_cidades', { query: '?select=id,nome,ordem&ativa=eq.true&order=ordem.asc' });
@@ -19998,6 +20084,10 @@
             const sel = document.getElementById(selectId);
             const box = boxId ? document.getElementById(boxId) : null;
             if (!sel) return false;
+            // v2026.12.01.05: o estoque é por LOJA (a loja do produto) — não se escolhe cidade.
+            sel.innerHTML = '<option value="">—</option>';
+            if (box) box.style.display = 'none';
+            if (window._estPorLoja !== false) return false;
             const pc = _estPorCidade(prodId, cor);
             if (!pc || !(window._cidadesCRM || []).length) {
                 sel.innerHTML = '<option value="">—</option>';
@@ -20254,6 +20344,7 @@
                 _dbPronto = true;
                 mostrarLoadingDB(false);
                 _carregarCidadesCRM().then(function(){ try { atualizarEstoque(); } catch(e) {} });
+                _carregarLojaCidades().then(function(){ try { atualizarListaLojas(); } catch(e) {} });
                 _ligarTempoRealEstoque();
                 setTimeout(_processarVendasPendentes, 1500);
                 console.log('✅ [Supabase] Dados carregados. Tabelas:', Object.keys(_db).join(', '));
@@ -20701,7 +20792,7 @@
                         var qtdItem = _opQtdEstoque(estoque, p.id);
                         var vendaItem = parseFloat(p.precoVenda) || 0;
                         var _eI = _estLinha(p.id);
-                        var _cidI = (_eI && _eI.gerenciado) ? (_eI.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).map(function(x){ return x.cidade + ' ' + x.quantidade; }).join(' · ') : '';
+                        var _cidI = '';
                         return { nome: p.nome + (_cidI ? ' — ' + _cidI : ''), qtd: qtdItem, venda: vendaItem, total: qtdItem * vendaItem };
                     }).filter(function(x){ return x.qtd > 0; })
                       .sort(function(a,b){ return b.total - a.total; });
@@ -20897,14 +20988,12 @@
             if (nomes.length) {
                 nomes.forEach(function(n){
                     var c = cores[n] || {};
-                    var cid = (c.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).map(function(x){ return x.cidade + ' ' + x.quantidade; }).join(' · ');
+                    var cid = '';
                     partes.push('<span style="display:inline-flex;align-items:center;gap:4px;margin:2px 8px 0 0;"><span style="width:8px;height:8px;border-radius:50%;background:' + (c.hex || '#94a3b8') + ';display:inline-block;"></span>' +
                         _esc(n) + ' <strong style="color:var(--text-main);">' + (c.quantidade || 0) + '</strong>' + (cid ? ' <span style="color:var(--text-dim);">(' + _esc(cid) + ')</span>' : '') + '</span>');
                 });
             } else {
-                (e.por_cidade || []).filter(function(x){ return (x.quantidade||0) > 0; }).forEach(function(x){
-                    partes.push('<span style="margin:2px 8px 0 0;">📍 ' + _esc(x.cidade) + ' <strong style="color:var(--text-main);">' + x.quantidade + '</strong></span>');
-                });
+                if ((parseInt(e.quantidade) || 0) > 0) partes.push('<span style="margin:2px 8px 0 0;">Sem cor <strong style="color:var(--text-main);">' + (parseInt(e.quantidade) || 0) + '</strong></span>');
             }
             if (!partes.length) return '';
             return '<div style="font-size:10px;color:var(--text-muted);padding:0 8px 6px 12px;margin-top:-1px;display:flex;flex-wrap:wrap;">' + partes.join('') + '</div>';
