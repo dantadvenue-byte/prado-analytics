@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.02.01';
+        window.APP_VERSION = '2026.12.02.02';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -1390,7 +1390,6 @@
             <div class="form-section">
                 <div class="form-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                     <span>🏪 Lojas Cadastradas</span>
-                    <button class="btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="abrirCidadesLojas()">🏙️ Cidades atendidas</button>
                 </div>
                 <div id="lista-lojas"></div>
             </div>
@@ -5084,7 +5083,7 @@
                     <div>
                         <div style="font-size:14px;font-weight:700;color:var(--text-main);">${loja.nome}</div>
                         <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${loja.cidade||'Sem cidade'}${loja.fone?' · '+loja.fone:''}</div>
-                        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">🏙️ Atende: ${_lcCidadesDaLojaTxt(loja.id)} <a href="#" onclick="abrirCidadesLojas(${loja.id});return false;" style="color:var(--purple-light);">editar</a></div>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">💬 No CRM: ${_nlNegociosDaLojaTxt(loja.id)}</div>
                     </div>
                     <button class="btn-danger" style="padding:6px 12px;font-size:12px;" onclick="deletarLoja(${loja.id})">🗑️ Deletar</button>
                 </div>`;
@@ -19986,6 +19985,16 @@
             const l = (_ler('lojas') || []).find(x => String(x.id) === String(prod.loja) || x.nome === prod.loja);
             return l ? l.nome : '';
         }
+        // v2026.12.02.02 — tudo pela loja: cada negócio do CRM aponta para uma loja (crm_negocio_loja; edita-se no CRM › Negócios › Catálogo)
+        window._negocioLoja = [];
+        async function _carregarNegocioLoja() {
+            try { window._negocioLoja = (await _sbFetch('crm_negocio_loja', { query: '?select=negocio,loja_id' })) || []; }
+            catch (e) { window._negocioLoja = []; }
+        }
+        function _nlNegociosDaLojaTxt(lojaId) {
+            const n = (window._negocioLoja || []).filter(x => String(x.loja_id) === String(lojaId)).map(x => x.negocio);
+            return n.length ? n.map(_esc).join(', ') : '<span style="opacity:.7">nenhum negócio ligado</span>';
+        }
         function _lcCidadesDaLojaTxt(lojaId) {
             const nomes = (window._lojaCidades || []).filter(x => String(x.loja_id) === String(lojaId))
                 .map(x => ((window._cidadesCRM || []).find(c => String(c.id) === String(x.cidade_id)) || {}).nome).filter(Boolean);
@@ -20377,7 +20386,7 @@
                 _dbPronto = true;
                 mostrarLoadingDB(false);
                 _carregarCidadesCRM().then(function(){ try { atualizarEstoque(); } catch(e) {} });
-                _carregarLojaCidades().then(function(){ try { atualizarListaLojas(); } catch(e) {} });
+                _carregarNegocioLoja().then(function(){ try { atualizarListaLojas(); } catch(e) {} });
                 _ligarTempoRealEstoque();
                 setTimeout(_processarVendasPendentes, 1500);
                 console.log('✅ [Supabase] Dados carregados. Tabelas:', Object.keys(_db).join(', '));
