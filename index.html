@@ -1070,7 +1070,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.01.05';
+        window.APP_VERSION = '2026.12.02.01';
 
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
@@ -6576,16 +6576,47 @@
                 }
             });
 
+            // v2026.12.02.01 — filtros (loja, busca, status, ordem) e zerados/arquivados escondidos por padrão
+            const _v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+            const fLoja = _v('filtro-est-loja'), fBusca = (_v('filtro-est-busca') || '').trim().toLowerCase();
+            const fStatus = _v('filtro-est-status'), fOrdem = _v('filtro-est-ordem') || 'nome';
+            const selLoja = document.getElementById('filtro-est-loja');
+            if (selLoja) {
+                const opts = '<option value="">Todas as lojas</option>' + lojas.filter(l => !l.arquivada && porLoja[String(l.id)] && porLoja[String(l.id)].produtos.length)
+                    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+                    .map(l => '<option value="' + _esc(l.id) + '">' + _esc(l.nome) + '</option>').join('');
+                if (selLoja.innerHTML !== opts) { selLoja.innerHTML = opts; selLoja.value = fLoja; }
+            }
+            const _q = p => parseInt(p.qtdEstoque) || 0;
+            const _passa = p => {
+                const q = _q(p);
+                if (fBusca && String(p.nome || '').toLowerCase().indexOf(fBusca) < 0) return false;
+                if (fStatus === 'zerado') return q <= 0;
+                if (p.arquivado || q <= 0) return false;           // zerados e arquivados somem por padrão
+                if (fStatus === 'critico') return q <= 3;
+                if (fStatus === 'atencao') return q > 3 && q <= 10;
+                if (fStatus === 'normal') return q > 10;
+                return true;
+            };
+            const _ord = (a, b) => fOrdem === 'qtd_asc' ? _q(a) - _q(b)
+                : fOrdem === 'qtd_desc' ? _q(b) - _q(a)
+                : fOrdem === 'valor' ? (_q(b) * (b.precoVenda || 0)) - (_q(a) * (a.precoVenda || 0))
+                : String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+            let nMostrados = 0, nZerados = 0;
+
             let html = '';
-            Object.values(porLoja).forEach(loja => {
+            Object.entries(porLoja).forEach(([lojaKey, loja]) => {
                 if (!loja.produtos.length) return;
+                if (fLoja && String(fLoja) !== String(lojaKey)) return;
 
                 let totalUnidades = 0, totalValor = 0;
                 let rowsHtml = '';
+                loja.produtos.forEach(prod => { totalUnidades += _q(prod); totalValor += (prod.precoVenda || 0) * _q(prod); if (!prod.arquivado && _q(prod) <= 0) nZerados++; });
+                const visiveis = loja.produtos.filter(_passa).sort(_ord);
+                if (!visiveis.length) return;
+                nMostrados += visiveis.length;
 
-                loja.produtos.forEach(prod => {
-                    totalUnidades += prod.qtdEstoque;
-                    totalValor += prod.precoVenda * prod.qtdEstoque;
+                visiveis.forEach(prod => {
 
                     const coresHtmlEstoque = _estVariacoesHtml(prod);
 
@@ -6647,7 +6678,9 @@
                 `;
             });
 
-            document.getElementById('estoque-content').innerHTML = html || '<div class="no-data">Nenhum produto cadastrado</div>';
+            document.getElementById('estoque-content').innerHTML = html || '<div class="no-data">' + (fBusca || fLoja || fStatus ? 'Nenhum produto com esses filtros' : 'Nenhum produto com estoque') + '</div>';
+            const cnt = document.getElementById('filtro-est-count');
+            if (cnt) cnt.textContent = nMostrados + ' produto' + (nMostrados === 1 ? '' : 's') + (fStatus !== 'zerado' && nZerados ? ' · ' + nZerados + ' zerado' + (nZerados === 1 ? '' : 's') + ' escondido' + (nZerados === 1 ? '' : 's') : '');
         }
 
         // ── v2026.12.01.04 — variações (cor/modelo) embaixo de cada produto na tela de Estoque ──
