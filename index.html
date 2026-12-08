@@ -18,7 +18,20 @@
     <meta name="apple-mobile-web-app-title" content="Prado">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+    <script>
+// 2026.12.07.01: funções auxiliares GLOBAIS (antes ficavam dentro do bloco de login e os botões do Financeiro quebravam)
+        // 2026.12.06.01 — data de HOJE no horário do aparelho (antes: horário de Londres -> depois das 21h virava o dia seguinte)
+        function _hojeLocal(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+        // loja do produto pelo código OU pelo nome (alguns produtos antigos guardaram o nome da loja)
+        function _lojaIdDoProduto(p) {
+            const v = p && (p.loja != null && p.loja !== '' ? p.loja : p.lojaId);
+            if (v == null || v === '') return '';
+            const lojas = (typeof _ler === 'function' ? _ler('lojas') : null) || [];
+            const l = lojas.find(x => String(x.id) === String(v)) || lojas.find(x => x.nome && String(x.nome).trim().toLowerCase() === String(v).trim().toLowerCase());
+            return l ? String(l.id) : String(v);
+        }
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
@@ -1070,18 +1083,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.06.01';
-        // 2026.12.06.01 — data de HOJE no horário do aparelho (antes: horário de Londres -> depois das 21h virava o dia seguinte)
-        function _hojeLocal(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-        // loja do produto pelo código OU pelo nome (alguns produtos antigos guardaram o nome da loja)
-        function _lojaIdDoProduto(p) {
-            const v = p && (p.loja != null && p.loja !== '' ? p.loja : p.lojaId);
-            if (v == null || v === '') return '';
-            const lojas = (typeof _ler === 'function' ? _ler('lojas') : null) || [];
-            const l = lojas.find(x => String(x.id) === String(v)) || lojas.find(x => x.nome && String(x.nome).trim().toLowerCase() === String(v).trim().toLowerCase());
-            return l ? String(l.id) : String(v);
-        }
-
+        window.APP_VERSION = '2026.12.07.01';
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
             return String(s || '').replace(/[&<>"']/g, function(c){
