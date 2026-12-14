@@ -1083,7 +1083,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.07.01';
+        window.APP_VERSION = '2026.12.07.02';
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
             return String(s || '').replace(/[&<>"']/g, function(c){
@@ -19732,6 +19732,28 @@
             return ct.includes('json') ? res.json() : null;
         }
 
+        // 2026.12.14 — leitura paginada: o Supabase devolve no máximo 1000 linhas por pedido.
+        // Sem isto, uma tabela com mais de 1000 linhas (fin_movs passou de 1000 em 14/12)
+        // chegava incompleta e os saldos dos caixas ficavam errados.
+        async function _sbFetchTudo(tabela, filtro, ordem) {
+            const TAM = 1000;
+            const base = filtro ? filtro + '&' : '';
+            let todos = [];
+            for (let off = 0; off < 500000; off += TAM) {
+                let rows;
+                try {
+                    rows = await _sbFetch(tabela, { query: '?' + base + 'order=' + (ordem || 'id.asc') + '&limit=' + TAM + '&offset=' + off });
+                } catch (e) {
+                    if (off === 0 && !ordem) return _sbFetch(tabela, filtro ? { query: '?' + filtro } : {}); // tabela sem coluna id
+                    throw e;
+                }
+                if (!rows || !rows.length) break;
+                todos = todos.concat(rows);
+                if (rows.length < TAM) break;
+            }
+            return todos;
+        }
+
         // ── Ler do cache (substitui localStorage.getItem) ─
         // Uso: _ler('produtos') → array | _ler('config') → obj | _ler('estoque') → obj
         function _ler(chave) {
@@ -19909,7 +19931,7 @@
                     if (!_ultimoSync[t]) continue;
                     const desde = new Date(new Date(_ultimoSync[t]).getTime() - 5 * 60000).toISOString();
                     let rows;
-                    try { rows = await _sbFetch(t, { query: '?atualizado_em=gt.' + encodeURIComponent(desde) + '&order=atualizado_em.asc' }); }
+                    try { rows = await _sbFetchTudo(t, 'atualizado_em=gt.' + encodeURIComponent(desde), 'atualizado_em.asc,id.asc'); }
                     catch (e) { continue; }
                     if (!rows || !rows.length) continue;
                     _marcarSync(t, rows);
@@ -20334,7 +20356,7 @@
                 )];
                 const resultados = Object.fromEntries(
                     await Promise.all(tabelasUnicas.map(async t => {
-                        try { return [t, await _sbFetch(t)]; }
+                        try { return [t, await _sbFetchTudo(t)]; }
                         catch(e) {
                             console.warn('[Supabase] Tabela não encontrada:', t, '— ignorando.');
                             return [t, []];
