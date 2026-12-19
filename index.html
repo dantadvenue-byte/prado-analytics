@@ -1083,7 +1083,7 @@
         // APP_VERSION + verificação de nova versão
         // ═══════════════════════════════════════════════════
         // ATENÇÃO: incrementar o último dígito TODA vez que subir uma nova versão pro GitHub
-        window.APP_VERSION = '2026.12.15.01';
+        window.APP_VERSION = '2026.12.19.01';
         // Helper de escape local (não depende de _esc que é definido depois)
         function _escVer(s) {
             return String(s || '').replace(/[&<>"']/g, function(c){
@@ -2149,6 +2149,20 @@
                     <div class="form-group">
                         <label>Observação</label>
                         <input type="text" id="vendaObs" placeholder="Ex: Cliente indicação...">
+                    </div>
+                    <div class="form-group">
+                        <label>Cliente do CRM (opcional)</label>
+                        <input type="text" id="vendaClienteBusca" placeholder="Buscar por nome ou telefone" oninput="vendaClienteBuscar()" autocomplete="off">
+                        <select id="vendaCliente" style="margin-top:6px;background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:10px;border-radius:8px;font-family:inherit;">
+                            <option value="">— Nenhum —</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Vendedor (opcional)</label>
+                        <select id="vendaVendedor" style="background:var(--bg-surface);border:1px solid var(--border);color:var(--text-main);padding:10px;border-radius:8px;font-family:inherit;">
+                            <option value="">— Nenhum —</option>
+                        </select>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Com vendedor, a comissão do produto entra para ele.</div>
                     </div>
                 </div>
 
@@ -7154,6 +7168,7 @@
                     caixas.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
                 if (val) selCaixa.value = val;
             }
+            try { vendaVendedoresCarregar(); } catch (_) {}
 
             // Se já tem loja selecionada, filtrar produtos
             const lojaId = selLoja?.value;
@@ -7164,6 +7179,74 @@
                 selProd.innerHTML = '<option value="">-- Selecione o produto --</option>' +
                     filtrados.map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
                 if (val) selProd.value = val;
+            }
+        }
+
+        // ---- v185: cliente do CRM e vendedor na venda do caixa ----
+        let _vendaVendCache = null, _vendaCliTimer = null;
+        async function vendaVendedoresCarregar() {
+            const sel = document.getElementById('vendaVendedor');
+            if (!sel || !window._sb) return;
+            if (!_vendaVendCache) {
+                try {
+                    const r = await window._sb.from('crm_usuarios').select('id,nome,email,ativo').order('nome');
+                    _vendaVendCache = (r.data || []).filter(u => u.ativo !== false);
+                } catch (_) { _vendaVendCache = []; }
+            }
+            const atual = sel.value;
+            sel.innerHTML = '<option value="">— Nenhum —</option>' + _vendaVendCache.map(u =>
+                `<option value="${u.id}">${String(u.nome || u.email || '').replace(/[<>&"]/g, '')}</option>`).join('');
+            if (atual) sel.value = atual;
+        }
+        function vendaClienteBuscar() {
+            clearTimeout(_vendaCliTimer);
+            _vendaCliTimer = setTimeout(async () => {
+                const sel = document.getElementById('vendaCliente');
+                const q = (document.getElementById('vendaClienteBusca')?.value || '').trim().replace(/[%,()*\\]/g, '');
+                if (!sel || !window._sb) return;
+                if (q.length < 2) { sel.innerHTML = '<option value="">— Nenhum —</option>'; return; }
+                try {
+                    const r = await window._sb.from('crm_contatos').select('id,nome,telefone,negocio')
+                        .or(`nome.ilike.%${q}%,telefone.ilike.%${q}%`).limit(15);
+                    const l = r.data || [];
+                    sel.innerHTML = '<option value="">— Nenhum —</option>' + l.map(c =>
+                        `<option value="${c.id}" data-nome="${String(c.nome || '').replace(/[<>&"]/g, '')}">${String(c.nome || c.telefone || '').replace(/[<>&"]/g, '')}${c.telefone ? ' · ' + c.telefone : ''}${c.negocio ? ' · ' + String(c.negocio).replace(/[<>&"]/g, '') : ''}</option>`).join('');
+                    if (l.length === 1) sel.value = String(l[0].id);
+                } catch (_) {}
+            }, 300);
+        }
+        function vendaCrmExtras(prod, qtd) {
+            const o = {};
+            const selC = document.getElementById('vendaCliente');
+            if (selC && selC.value) {
+                o._crmContatoId = Number(selC.value);
+                o._crmContatoNome = selC.options[selC.selectedIndex]?.dataset?.nome || selC.options[selC.selectedIndex]?.text || '';
+            }
+            const selV = document.getElementById('vendaVendedor');
+            if (selV && selV.value) {
+                o.vendedorId = selV.value;
+                o.vendedorNome = selV.options[selV.selectedIndex]?.text || '';
+                o.comissaoVendedor = (parseFloat(prod.comissao) || 0) * qtd;
+            }
+            return o;
+        }
+        async function vendaCrmClienteLivre(contatoId) {
+            try {
+                const r = await window._sb.from('vendas').select('id').filter('dados->>_crmContatoId', 'eq', String(contatoId)).limit(1);
+                return !(r.data && r.data.length);
+            } catch (_) { return true; }
+        }
+        async function vendaCrmVincular(venda, prod, qtd) {
+            if (!venda.vendedorId && !venda._crmContatoId) return;
+            try {
+                const r = await window._sb.rpc('crm_venda_vincular_caixa', {
+                    p_id: Number(venda.id), p_contato: venda._crmContatoId || null,
+                    p_vendedor: venda.vendedorId || null, p_comissao_unit: venda.vendedorId ? (parseFloat(prod.comissao) || 0) : null
+                });
+                if (r.error) throw r.error;
+            } catch (e) {
+                console.warn('vincular venda ao CRM', e);
+                alert('A venda foi registrada, mas não consegui ligar ao CRM/comissão: ' + (e.message || e) + '\nLigue depois na aba Vendas do CRM.');
             }
         }
 
@@ -7609,8 +7692,13 @@
                 meuLucroPct: prod.meuLucroPct ?? 100,
                 lucroUnitario: lucroUnit, lucroTotal,
                 pagamento: document.getElementById('vendaPagamento').value,
-                obs: document.getElementById('vendaObs').value
+                obs: document.getElementById('vendaObs').value,
+                ...vendaCrmExtras(prod, qtd)
             };
+            if (venda._crmContatoId && !(await vendaCrmClienteLivre(venda._crmContatoId))) {
+                alert('Este cliente do CRM já tem uma venda ligada. Escolha outro cliente ou deixe em branco.');
+                return;
+            }
 
             const vendas = [...(_ler('vendas') || []), venda];
             await _salvar('vendas', vendas);
@@ -7621,6 +7709,7 @@
             // Registrar entrada no financeiro automaticamente
             const caixaManual = document.getElementById('vendaCaixa')?.value || null;
             await registrarEntradaFinanceira(venda, caixaManual);
+            await vendaCrmVincular(venda, prod, qtd);
 
             // Mensagem com botão de desfazer
             const elMsgVenda = document.getElementById('msg-venda');
@@ -7649,6 +7738,11 @@
             document.getElementById('vendaPreco').value = '';
             document.getElementById('vendaDesconto').value = '0';
             document.getElementById('vendaObs').value = '';
+            try {
+                document.getElementById('vendaClienteBusca').value = '';
+                document.getElementById('vendaCliente').innerHTML = '<option value="">— Nenhum —</option>';
+                document.getElementById('vendaVendedor').value = '';
+            } catch (_) {}
 
             atualizarListaVendas();
             atualizarListaProdutos();
